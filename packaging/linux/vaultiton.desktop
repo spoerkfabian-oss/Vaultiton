@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Vaultiton
+GenericName=Preset and asset archive
+Comment=Find every sound, song, preset and game asset of your creative suite
+Exec=vaultiton
+Icon=vaultiton
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=samples;presets;assets;archive;browser;
+StartupWMClass=vaultiton

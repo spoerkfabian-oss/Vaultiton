@@ -2,7 +2,16 @@
 
 A fast, local archive for presets and assets: one window to find every file made with Ambiton, Soundify, Musiton and Ungine. Your files stay where they are and are never changed.
 
-**Status:** phase 1 of 4 is done: folders, scan, search and filters. Preview, tags by click, drag and drop, and installers follow, see [ROADMAP.md](ROADMAP.md).
+**Status:** phase 1 of 4 is done: folders, scan, search and filters. Preview, tags by click, and drag and drop follow, see [ROADMAP.md](ROADMAP.md).
+
+## Install
+
+The easiest way is the [Creative Hub](https://github.com/spoerkfabian-oss/Creative-Hub), which also keeps Vaultiton up to date. Or take a file from the [newest release](https://github.com/spoerkfabian-oss/Vaultiton/releases/latest):
+
+- **Windows 10/11:** `Vaultiton-setup.exe`, or `Vaultiton-portable.zip` to unpack anywhere. The files are not signed, so Windows may warn: "More info", then "Run anyway".
+- **Ubuntu, Zorin, Mint, Debian:** `Vaultiton-linux-amd64.deb`
+- **Fedora:** `Vaultiton-linux-x86_64.rpm`
+- **Other Linux:** `Vaultiton-linux-x86_64.tar.gz`
 
 ## Use
 

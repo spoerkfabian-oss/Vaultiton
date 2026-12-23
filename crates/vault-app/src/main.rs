@@ -25,6 +25,10 @@ fn run() -> anyhow::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title("Vaultiton")
             .with_app_id("vaultiton")
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-256.png"))
+                    .unwrap_or_default(),
+            )
             .with_inner_size([1180.0, 760.0])
             .with_min_inner_size([760.0, 480.0]),
         ..Default::default()

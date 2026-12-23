@@ -1,0 +1,150 @@
+name: Release
+
+# Every push to main that changes more than texts becomes a release. The Creative
+# Hub installs it and offers it as an update.
+# Pull requests that touch packaging build everything but publish nothing.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", ".claude/**"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - packaging/**
+      - scripts/**
+      - Cargo.lock
+      - crates/vault-app/Cargo.toml
+      - crates/vault-app/build.rs
+      - crates/vault-app/assets/**
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+# Only the publish job may write. Build scripts of dependencies never see that token.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Written to build.txt beside the program, where the Creative Hub reads it.
+  VAULTITON_BUILD: ${{ github.run_number }}
+
+jobs:
+  test:
+    # Pull requests run ci.yml by themselves.
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Installs the version from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-packager --version 0.11.8 --locked
+      - name: Build the program and its setup
+        working-directory: crates/vault-app
+        shell: bash
+        run: |
+          mkdir -p ../../target/release
+          echo "$VAULTITON_BUILD" > ../../target/release/build.txt
+          cargo packager --release
+      - name: Collect the files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $setup = @(Get-ChildItem target/packages/*.exe)
+          if ($setup.Count -ne 1) { throw "expected one setup, found $($setup.Count)" }
+          Copy-Item $setup[0] dist/Vaultiton-setup.exe
+          Copy-Item target/release/vaultiton.exe Vaultiton.exe
+          Compress-Archive Vaultiton.exe, target/release/build.txt, LICENSE-MIT, LICENSE-APACHE dist/Vaultiton-portable.zip
+      - name: The setup installs where the Creative Hub expects it
+        shell: pwsh
+        run: |
+          Start-Process dist/Vaultiton-setup.exe -ArgumentList '/S' -Wait
+          $dir = "$env:LOCALAPPDATA\Vaultiton"
+          if (-not (Test-Path "$dir\vaultiton.exe")) { throw "no program in $dir" }
+          if (-not (Test-Path "$dir\uninstall.exe")) { throw "no uninstaller in $dir" }
+          if ((Get-Content "$dir\build.txt") -ne $env:VAULTITON_BUILD) { throw 'wrong build.txt' }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    # glibc 2.35: runs on Ubuntu 22.04, Zorin 17, Fedora 36 and newer.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Installs the version from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y rpm xvfb
+      - run: cargo build --release --locked -p vault-app
+      - run: scripts/make-linux-packages.sh "$VAULTITON_BUILD"
+      - run: test "$(ls target/packages | wc -l)" = 3
+      - name: The .deb installs and the program starts
+        run: |
+          sudo apt-get install -y ./target/packages/Vaultiton-linux-amd64.deb
+          test "$(cat /opt/vaultiton/build.txt)" = "$VAULTITON_BUILD"
+          code=0
+          timeout 10 xvfb-run -a vaultiton || code=$?
+          # Still running after 10 s (124) means that it started.
+          test "$code" = 124
+      - name: The .rpm installs on Fedora
+        run: |
+          docker run --rm -v "$PWD/target/packages:/p:ro" fedora:latest sh -c \
+            'dnf install -y --setopt=install_weak_deps=False /p/Vaultiton-linux-x86_64.rpm && test -x /usr/bin/vaultiton'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux
+          path: target/packages/*
+          if-no-files-found: error
+
+  publish:
+    needs: [test, windows, linux]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          n="$VAULTITON_BUILD"
+          # The update window shows the first line of the commit message. For a merged
+          # pull request that is its title, in the third line.
+          notes="$(sed -n 1p <<<"$NOTES")"
+          case "$notes" in
+            "Merge pull request "*) notes="$(sed -n 3p <<<"$NOTES")" ;;
+          esac
+          builds() {
+            gh release list --limit 100 --json tagName --jq '.[].tagName' |
+              sed -n 's/^build-\([0-9][0-9]*\)$/\1/p' | sort -rn
+          }
+          # A re-run of an older run must not become the newest version.
+          newest="$(builds | sed -n 1p)"
+          latest=true
+          if [ "${newest:-0}" -gt "$n" ]; then latest=false; fi
+          gh release delete "build-$n" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "build-$n" dist/* --title "Vaultiton build $n" \
+            --notes "${notes:-Build $n}" --latest="$latest"
+          # Keep the five newest builds.
+          builds | tail -n +6 | while read -r old; do
+            gh release delete "build-$old" --yes --cleanup-tag || echo "::warning::could not delete build-$old"
+          done

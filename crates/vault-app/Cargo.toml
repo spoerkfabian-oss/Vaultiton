@@ -21,5 +21,26 @@ vault-core = { path = "../vault-core" }
 egui_kittest = { version = "0.38", features = ["snapshot", "wgpu"] }
 tempfile = "3"
 
+[build-dependencies]
+winresource = "0.1"
+
 [lints]
 workspace = true
+
+# Windows installer: `cargo packager --release` in this folder, see release.yml.
+[package.metadata.packager]
+product-name = "Vaultiton"
+identifier = "io.github.spoerkfabian-oss.vaultiton"
+publisher = "Vaultiton"
+description = "Archive for presets and assets"
+category = "Music"
+icons = ["assets/icon.ico", "assets/icon-256.png"]
+formats = ["nsis"]
+before-packaging-command = "cargo build --release --locked -p vault-app"
+binaries-dir = "../../target/release"
+out-dir = "../../target/packages"
+binaries = [{ path = "vaultiton", main = true }]
+resources = ["../../LICENSE-MIT", "../../LICENSE-APACHE", { src = "../../target/release/build.txt", target = "build.txt" }]
+
+[package.metadata.packager.nsis]
+installer-icon = "assets/icon.ico"

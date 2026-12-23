@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.spoerkfabian_oss.Vaultiton</id>
+  <name>Vaultiton</name>
+  <summary>Find every sound, song, preset and game asset</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <description>
+    <p>
+      Vaultiton is a fast, local archive for the files of Ambiton, Soundify, Musiton
+      and Ungine. Add your folders, then search and filter all files in one window.
+      The files stay where they are and are never changed.
+    </p>
+  </description>
+  <launchable type="desktop-id">vaultiton.desktop</launchable>
+  <url type="homepage">https://github.com/spoerkfabian-oss/Vaultiton</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <provides>
+    <binary>vaultiton</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

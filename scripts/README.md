@@ -1,6 +1,8 @@
 # Scripts
 
 - `check.sh`: all checks that must pass before a commit. The last line is `ALLGREEN` or `RED`. On Windows run it in Git Bash.
+- `make-linux-packages.sh <build number>`: packs `target/release/vaultiton` into `target/packages` as `.deb`, `.rpm` (needs `rpmbuild`) and `.tar.gz`.
+- `make-icon.py`: draws the program icon (needs Pillow).
 
 ## Remote control
 

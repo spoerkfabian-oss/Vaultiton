@@ -1,3 +1,5 @@
 # Packaging
 
-Empty until phase 4. The files that describe the installers will live here: Inno Setup script for Windows; desktop file, AppStream metadata and icons for Linux.
+`linux/`: the start-menu entry and the description for software centres. `scripts/make-linux-packages.sh` puts both into the `.deb` and `.rpm`.
+
+The Windows setup is described in `crates/vault-app/Cargo.toml` (`package.metadata.packager`).

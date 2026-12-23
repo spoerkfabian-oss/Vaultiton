@@ -5,7 +5,7 @@
 | 1 | Foundation, scanner, database | done |
 | 2 | Fast preview and tags | planned |
 | 3 | Integration into the suite | planned |
-| 4 | Packaging and self-update | planned |
+| 4 | Packaging and self-update | packaging built early, self-update planned |
 
 A phase is done when every box is ticked, `scripts/check.sh` is green and `NOTES.md` has its entry.
 
@@ -33,6 +33,6 @@ A phase is done when every box is ticked, `scripts/check.sh` is green and `NOTES
 - [ ] Live watching (`notify`): new exports appear by themselves
 
 ## Phase 4 – Packaging and self-update
-- [ ] Workflow "Installers": Windows setup and portable, Linux `.deb`, `.rpm`, `.tar.gz` (`/opt/<name>`, desktop file, AppStream `metainfo.xml`)
-- [ ] Running build number `build-<n>`; only the five newest releases are kept
+- [x] Workflow "Release": Windows setup and portable, Linux `.deb`, `.rpm`, `.tar.gz` (`/opt/<name>`, desktop file, AppStream `metainfo.xml`)
+- [x] Running build number `build-<n>`; only the five newest releases are kept
 - [ ] Self-update with SHA-256 check, private work folder (mode 700) and `pkexec` on Linux
