@@ -71,6 +71,7 @@ view ──Action──► VaultApp ──Command──► library thread ──
 - **Library thread:** opens the index, changes folders, queues and cancels scans.
 - **Scan thread:** one scan after the other, on its own connection. Every start of the program scans all folders.
 - **Search thread:** read-only connection. If several searches wait, it answers only the newest. Answers carry a number; the window ignores outdated ones.
+- **Order of news:** the folder list is read and sent under one lock, so an older list never arrives last. A thread that dies reports `Fatal`.
 - **Folder dialog:** a thread of its own while it is open.
 
 The list holds at most 10,000 files (`LIST_LIMIT`) and draws only the visible rows.

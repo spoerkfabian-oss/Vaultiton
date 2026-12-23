@@ -149,7 +149,8 @@ impl Library {
                 &metadata,
                 kind,
                 place,
-                before.as_ref().filter(|_| !rules_changed),
+                before.as_ref(),
+                rules_changed,
             );
             match (&before, file) {
                 (_, Ok(None)) => {}
@@ -306,10 +307,11 @@ fn examine(
     kind: Kind,
     place: App,
     before: Option<&Known>,
+    rules_changed: bool,
 ) -> std::io::Result<Option<Found>> {
     let size = i64::try_from(metadata.len()).unwrap_or(i64::MAX);
     let modified_ms = modified_ms(metadata);
-    let same = before.filter(|b| b.size == size && b.modified_ms == modified_ms);
+    let same = before.filter(|b| !rules_changed && b.size == size && b.modified_ms == modified_ms);
     let content = match same {
         Some(_) => None,
         None if detect::has_content(kind) && !is_in_the_cloud(metadata) => {
@@ -392,4 +394,46 @@ fn is_in_the_cloud(metadata: &Metadata) -> bool {
 #[cfg(not(windows))]
 fn is_in_the_cloud(_: &Metadata) -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Otherwise its tags would stay with a second entry under the old spelling.
+    #[test]
+    fn a_new_spelling_stays_the_same_file_even_when_the_rules_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Kick.wav");
+        std::fs::write(&path, "").unwrap();
+        let metadata = path.metadata().unwrap();
+        let before = Known {
+            id: AssetId(7),
+            rel_path: "kick.wav".into(),
+            size: 0,
+            modified_ms: modified_ms(&metadata),
+            app: App::Other,
+            kind: Kind::Audio,
+            format: String::new(),
+            missing: false,
+        };
+        let look = |name: &str, rules_changed| {
+            let (kind, place) = (Kind::Audio, App::Other);
+            let before = Some(&before);
+            examine(
+                name.into(),
+                &path,
+                &metadata,
+                kind,
+                place,
+                before,
+                rules_changed,
+            )
+            .unwrap()
+            .map(|found| found.id)
+        };
+        assert_eq!(look("kick.wav", false), None);
+        assert_eq!(look("Kick.wav", false), Some(Some(AssetId(7))));
+        assert_eq!(look("Kick.wav", true), Some(Some(AssetId(7))));
+    }
 }

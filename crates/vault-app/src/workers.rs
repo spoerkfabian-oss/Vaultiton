@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 use vault_core::{Error, Folder, FolderId, Library, Query, ScanReport, SearchPage};
@@ -60,9 +60,35 @@ pub enum Event {
 pub struct Reporter {
     events: Sender<Event>,
     wake: Arc<dyn Fn() + Send + Sync>,
+    /// Held while folders are read and sent, so that no older list arrives last.
+    folders: Arc<Mutex<()>>,
+}
+
+/// Tells the window if its thread dies, so that it does not wait forever.
+struct Watch(Reporter);
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            let text = "An internal error occurred. Your files are safe. Please restart Vaultiton.";
+            self.0.send(Event::Fatal(text.into()));
+        }
+    }
 }
 
 impl Reporter {
+    fn send_folders(&self, library: &Library) -> Result<Vec<Folder>, Error> {
+        let _order = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
+        let folders = library.folders()?;
+        self.send(Event::Folders(folders.clone()));
+        Ok(folders)
+    }
+
+    fn spawn(&self, work: impl FnOnce(&Self) + Send + 'static) {
+        let watch = Watch(self.clone());
+        thread::spawn(move || work(&watch.0));
+    }
+
     pub fn send(&self, event: Event) {
         // Fails only while the program is closing.
         let _ = self.events.send(event);
@@ -88,10 +114,10 @@ impl Workers {
         let reporter = Reporter {
             events,
             wake: Arc::new(wake),
+            folders: Arc::default(),
         };
-        let report = reporter.clone();
-        thread::spawn(move || {
-            if let Err(error) = run_library(&index, command_queue, search_queue, &report) {
+        reporter.spawn(move |report| {
+            if let Err(error) = run_library(&index, command_queue, search_queue, report) {
                 report.send(Event::Fatal(error.to_string()));
             }
         });
@@ -168,14 +194,10 @@ fn run_library(
         jobs,
         open: HashMap::new(),
     };
-    let reporter = report.clone();
-    thread::spawn(move || run_scans(scanner, job_queue, &reporter));
-    let reporter = report.clone();
-    thread::spawn(move || run_searches(&reader, searches, &reporter));
+    report.spawn(move |report| run_scans(scanner, job_queue, report));
+    report.spawn(move |report| run_searches(&reader, searches, report));
 
-    let folders = library.folders()?;
-    report.send(Event::Folders(folders.clone()));
-    for folder in folders {
+    for folder in report.send_folders(&library)? {
         scans.queue(folder, report);
     }
     for command in commands {
@@ -200,16 +222,15 @@ fn execute(
             for id in added.absorbed {
                 scans.cancel(id);
             }
-            let folders = library.folders()?;
-            report.send(Event::Folders(folders.clone()));
+            let folders = report.send_folders(library)?;
             for folder in folders.into_iter().filter(|f| f.id == added.id) {
                 scans.queue(folder, report);
             }
         }
         Command::RemoveFolder(id) => {
-            scans.cancel(id);
             library.remove_folder(id)?;
-            report.send(Event::Folders(library.folders()?));
+            scans.cancel(id);
+            report.send_folders(library)?;
         }
         Command::Rescan => {
             for folder in library.folders()? {
@@ -233,16 +254,13 @@ fn run_scans(mut library: Library, jobs: Receiver<Job>, report: &Reporter) {
         });
         // Dropped before the end is reported: a new scan may follow at once.
         drop(cancel);
-        let result = match result {
-            // The user removed the folder meanwhile.
-            Err(Error::NotWatched) => Ok(ScanReport {
-                cancelled: true,
-                ..ScanReport::default()
-            }),
-            other => other.map_err(|error| error.to_string()),
-        };
-        match library.folders() {
-            Ok(folders) => report.send(Event::Folders(folders)),
+        let mut result = result.map_err(|error| error.to_string());
+        match report.send_folders(&library) {
+            // Removed, or now part of a folder around it: that is no news.
+            Ok(folders) if folders.iter().all(|f| f.id != folder.id) => {
+                result = Ok(ScanReport::default());
+            }
+            Ok(_) => {}
             Err(error) => report.send(Event::Problem(error.to_string())),
         }
         report.send(Event::ScanEnded(result));
@@ -375,6 +393,50 @@ mod tests {
             .search(&Query::default(), 1)
             .unwrap();
         assert_eq!(page.total, 0);
+    }
+
+    #[test]
+    fn taking_over_folders_during_their_scans_does_not_look_cancelled() {
+        let s = Setup::new(0);
+        let add = |path| s.workers.command(Command::AddFolder(path));
+        for name in ["a", "b", "c"] {
+            let folder = s.sounds().join(name);
+            fs::create_dir(&folder).unwrap();
+            for n in 0..700 {
+                fs::write(folder.join(format!("{n}.wav")), "").unwrap();
+            }
+            add(folder);
+        }
+        add(s.sounds());
+        let mut found = 0;
+        for _ in 0..4 {
+            let report = wait(&s.workers, scan_result);
+            assert!(!report.cancelled);
+            found = report.found;
+        }
+        assert_eq!(found, 2100);
+    }
+
+    #[test]
+    fn a_rescan_right_after_cancel_is_carried_out() {
+        let s = Setup::new(2000);
+        s.workers.command(Command::AddFolder(s.sounds()));
+        s.workers.command(Command::CancelScans);
+        s.workers.command(Command::Rescan);
+        // The first one may have been done before it was cancelled.
+        let last = wait(&s.workers, |event| {
+            scan_result(event).filter(|report| !report.cancelled)
+        });
+        assert_eq!(last.found, 2000);
+    }
+
+    #[test]
+    fn a_dying_thread_is_reported() {
+        let s = Setup::new(0);
+        s.workers.reporter.spawn(|_| panic!("on purpose"));
+        wait(&s.workers, |event| {
+            matches!(event, Event::Fatal(_)).then_some(())
+        });
     }
 
     #[test]
