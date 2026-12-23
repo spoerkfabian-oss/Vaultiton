@@ -1,5 +1,6 @@
 //! Finds files in the index.
 
+use crate::annotate::tag_key;
 use crate::model::{App, AssetId, Kind};
 use crate::{Error, Library};
 use rusqlite::params_from_iter;
@@ -8,6 +9,9 @@ use std::path::PathBuf;
 
 /// The trigram index only knows pieces of this many characters.
 const TRIGRAM: usize = 3;
+
+/// More words than anyone types. SQLite limits the length of a condition.
+const MAX_WORDS: usize = 32;
 
 /// What to look for. The default finds everything.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -135,7 +139,9 @@ fn conditions(query: &Query) -> (String, Vec<Value>) {
 
     let text = query.text.to_lowercase();
     let (long, short): (Vec<&str>, Vec<&str>) = text
-        .split_whitespace()
+        .split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|word| !word.is_empty())
+        .take(MAX_WORDS)
         .partition(|word| word.chars().count() >= TRIGRAM);
     if !long.is_empty() {
         sql.push("assets.id IN (SELECT rowid FROM assets_fts WHERE assets_fts MATCH ?)");
@@ -164,9 +170,9 @@ fn conditions(query: &Query) -> (String, Vec<Value>) {
     if let Some(tag) = &query.tag {
         sql.push(
             "assets.id IN (SELECT asset_id FROM asset_tags
-                           JOIN tags ON tags.id = tag_id WHERE tags.name = ?)",
+                           JOIN tags ON tags.id = tag_id WHERE tags.key = ?)",
         );
-        values.push(Value::from(tag.clone()));
+        values.push(Value::from(tag_key(tag)));
     }
     (sql.join(" AND "), values)
 }

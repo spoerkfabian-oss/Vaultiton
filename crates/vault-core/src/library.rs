@@ -1,12 +1,14 @@
+use crate::detect::Locator;
 use crate::model::{AssetId, Folder, FolderId};
 use crate::schema::{self, ANNOTATED};
 use crate::{Error, detect, scan};
-use rusqlite::{Connection, InterruptHandle, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
-/// How long one connection waits for another one's short write.
-const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long one connection waits for another one's write. Most take milliseconds,
+/// but taking over a folder with 100,000 files takes seconds.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// A connection to the index. Each thread opens its own.
 pub struct Library {
@@ -46,11 +48,6 @@ impl Library {
         Ok(Self { db })
     }
 
-    /// Lets another thread stop a search that is running on this connection.
-    pub fn interrupt_handle(&self) -> InterruptHandle {
-        self.db.get_interrupt_handle()
-    }
-
     /// All watched folders, by path.
     pub fn folders(&self) -> Result<Vec<Folder>, Error> {
         let sql = format!(
@@ -74,7 +71,7 @@ impl Library {
     /// Watches a folder. Watched folders inside it become part of it and keep
     /// their tags, favourites and notes.
     pub fn add_folder(&mut self, path: &Path) -> Result<Added, Error> {
-        let root: PathBuf = std::path::absolute(path)
+        let root: PathBuf = absolute(path)
             .map_err(|_| Error::NotAFolder(path.to_owned()))?
             .components()
             .collect();
@@ -156,8 +153,8 @@ fn connect(file: &Path) -> Result<Connection, Error> {
 }
 
 /// If a scan of `root` reaches `path`: the way there, with `/` between the parts
-/// and empty for `root` itself. A folder the scanner skips is not reached, so it
-/// can be watched on its own.
+/// and empty for `root` itself. Links and folders the scanner skips are not
+/// entered, so those can be watched on their own.
 fn reaches(root: &Path, path: &Path) -> Option<String> {
     let mut rest = path.components();
     for part in root.components() {
@@ -168,8 +165,25 @@ fn reaches(root: &Path, path: &Path) -> Option<String> {
     let parts: Vec<&str> = rest
         .map(|part| part.as_os_str().to_str())
         .collect::<Option<_>>()?;
-    let skipped = parts.iter().any(|part| scan::is_skipped_name(part));
-    (!skipped).then(|| parts.join("/"))
+    let mut locator = Locator::default();
+    let mut folder = root.to_owned();
+    for part in &parts {
+        folder.push(part);
+        if folder.is_symlink() || scan::is_skipped_folder(&folder, &mut locator) {
+            return None;
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// Only paths with `..` are looked up on disk: that would also replace links and
+/// Windows drive letters.
+fn absolute(path: &Path) -> std::io::Result<PathBuf> {
+    let absolute = std::path::absolute(path)?;
+    if absolute.components().any(|c| c == Component::ParentDir) {
+        return absolute.canonicalize();
+    }
+    Ok(absolute)
 }
 
 /// Windows ignores case in paths.

@@ -36,6 +36,7 @@ pub struct ScanReport {
 /// What the index knew about a file before the scan.
 struct Known {
     id: AssetId,
+    rel_path: String,
     size: i64,
     modified_ms: i64,
     app: App,
@@ -45,6 +46,8 @@ struct Known {
 }
 
 struct Found {
+    /// Set for a file the index already knows.
+    id: Option<AssetId>,
     rel_path: String,
     app: App,
     kind: Kind,
@@ -55,7 +58,7 @@ struct Found {
 }
 
 /// Hidden folders and package folders are not part of anyone's sound library.
-pub(crate) fn is_skipped_name(name: &str) -> bool {
+fn is_skipped_name(name: &str) -> bool {
     name.starts_with('.') || name == "node_modules"
 }
 
@@ -95,6 +98,8 @@ impl Library {
         let mut report = ScanReport::default();
         let mut locator = Locator::default();
         let mut batch = Vec::new();
+        // False once something could not be read that the next scan should retry.
+        let mut complete = true;
         let mut unreadable = Vec::new();
         let mut walk = WalkDir::new(&root).into_iter();
         while let Some(entry) = walk.next() {
@@ -106,6 +111,7 @@ impl Library {
                 Ok(entry) => entry,
                 Err(error) => {
                     report.unreadable += 1;
+                    complete = false;
                     unreadable.push(error.path().unwrap_or(&root).to_owned());
                     continue;
                 }
@@ -128,13 +134,14 @@ impl Library {
             };
             let Ok(metadata) = entry.metadata() else {
                 report.unreadable += 1;
+                complete = false;
                 unreadable.push(entry.path().to_owned());
                 continue;
             };
 
             report.found += 1;
             progress(report.found);
-            let before = known.remove(&rel_path);
+            let before = known.remove(&path_key(&rel_path));
             let place = entry.path().parent().map_or(App::Other, |f| locator.app(f));
             let file = examine(
                 rel_path,
@@ -147,7 +154,10 @@ impl Library {
             match (&before, file) {
                 (_, Ok(None)) => {}
                 // Stays as it was; the next scan tries again.
-                (_, Err(_)) => report.unreadable += 1,
+                (_, Err(_)) => {
+                    report.unreadable += 1;
+                    complete = false;
+                }
                 (Some(_), Ok(Some(file))) => {
                     report.changed += 1;
                     batch.push(file);
@@ -164,13 +174,19 @@ impl Library {
         self.store(folder, &mut batch)?;
         if !report.cancelled {
             let gone = known
-                .into_iter()
-                .filter(|(rel_path, _)| {
-                    let path = root.join(rel_path);
+                .into_values()
+                .filter(|file| {
+                    let path = root.join(&file.rel_path);
                     !unreadable.iter().any(|bad| path.starts_with(bad))
                 })
-                .map(|(_, file)| file);
-            report.removed = self.forget(folder, gone)?;
+                .collect::<Vec<_>>();
+            report.removed = self.forget(&gone)?;
+            if complete {
+                self.db.execute(
+                    "UPDATE folders SET detector_version = ?1 WHERE id = ?2",
+                    params![detect::VERSION, folder],
+                )?;
+            }
         }
         Ok(report)
     }
@@ -181,9 +197,11 @@ impl Library {
              FROM assets WHERE folder_id = ?1",
         )?;
         let rows = query.query_map([folder], |row| {
+            let rel_path: String = row.get(0)?;
             Ok((
-                row.get(0)?,
+                path_key(&rel_path),
                 Known {
+                    rel_path,
                     id: row.get(1)?,
                     size: row.get(2)?,
                     modified_ms: row.get(3)?,
@@ -213,6 +231,14 @@ impl Library {
             let name = file.rel_path.rsplit('/').next().unwrap_or_default();
             let content = file.content.as_ref();
             // Never INSERT OR REPLACE: that would delete the row and its tags.
+            if let Some(id) = file.id {
+                // Its spelling may have changed; then it is still the same file.
+                tx.prepare_cached(
+                    "UPDATE OR IGNORE assets SET rel_path = ?1, name = ?2
+                     WHERE id = ?3 AND rel_path <> ?1",
+                )?
+                .execute(params![file.rel_path, name, id])?;
+            }
             let id: AssetId = tx
                 .prepare_cached(
                     "INSERT INTO assets (folder_id, rel_path, name, app, kind, size,
@@ -247,35 +273,27 @@ impl Library {
         Ok(())
     }
 
-    /// Ends a complete scan: hides or deletes what is gone. Returns how many files
-    /// were not known to be missing before.
-    fn forget(
-        &mut self,
-        folder: FolderId,
-        gone: impl Iterator<Item = Known>,
-    ) -> Result<u64, Error> {
-        let tx = self.write()?;
-        let mut newly_gone = 0;
-        {
-            // Decided here and not from the state at the start of the scan: the
-            // user may have tagged the file in the meantime.
-            let mut hide = tx.prepare(&format!(
-                "UPDATE assets SET missing = 1 WHERE id = ?1 AND {ANNOTATED}"
-            ))?;
-            let mut delete = tx.prepare("DELETE FROM assets WHERE id = ?1")?;
-            for file in gone {
-                if hide.execute([file.id])? == 0 {
-                    delete.execute([file.id])?;
+    /// Hides or deletes files that are gone. Returns how many of them were not
+    /// known to be missing before.
+    fn forget(&mut self, gone: &[Known]) -> Result<u64, Error> {
+        for some in gone.chunks(BATCH) {
+            let tx = self.write()?;
+            for file in some {
+                // Decided here and not from the state at the start of the scan:
+                // the user may have tagged the file in the meantime.
+                let hidden = tx
+                    .prepare_cached(&format!(
+                        "UPDATE assets SET missing = 1 WHERE id = ?1 AND {ANNOTATED}"
+                    ))?
+                    .execute([file.id])?;
+                if hidden == 0 {
+                    tx.prepare_cached("DELETE FROM assets WHERE id = ?1")?
+                        .execute([file.id])?;
                 }
-                newly_gone += u64::from(!file.missing);
             }
-            tx.execute(
-                "UPDATE folders SET detector_version = ?1 WHERE id = ?2",
-                params![detect::VERSION, folder],
-            )?;
+            tx.commit()?;
         }
-        tx.commit()?;
-        Ok(newly_gone)
+        Ok(gone.iter().filter(|file| !file.missing).count() as u64)
     }
 }
 
@@ -305,10 +323,12 @@ fn examine(
         (None, None) => "",
     };
     let (app, kind) = detect::classify(kind, format, place);
-    if same.is_some_and(|b| b.app == app && b.kind == kind && !b.missing) {
+    if same.is_some_and(|b| b.rel_path == rel_path && b.app == app && b.kind == kind && !b.missing)
+    {
         return Ok(None);
     }
     Ok(Some(Found {
+        id: before.map(|b| b.id),
         rel_path,
         app,
         kind,
@@ -318,7 +338,8 @@ fn examine(
     }))
 }
 
-fn is_skipped_folder(path: &Path, locator: &mut Locator) -> bool {
+/// True for folders below a watched one that a scan does not enter.
+pub(crate) fn is_skipped_folder(path: &Path, locator: &mut Locator) -> bool {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     is_skipped_name(&name)
         // Marks build output such as Cargo's `target`.
@@ -337,6 +358,15 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
         .map(|part| part.as_os_str().to_str())
         .collect::<Option<_>>()?;
     Some(parts.join("/"))
+}
+
+/// What two spellings of the same file have in common. Windows ignores case.
+fn path_key(rel_path: &str) -> String {
+    if cfg!(windows) {
+        rel_path.to_lowercase()
+    } else {
+        rel_path.to_owned()
+    }
 }
 
 fn modified_ms(metadata: &Metadata) -> i64 {

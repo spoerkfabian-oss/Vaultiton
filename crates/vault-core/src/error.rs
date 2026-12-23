@@ -37,15 +37,10 @@ pub enum Error {
     /// The folder is no longer part of the archive.
     #[error("This folder is no longer in the archive.")]
     NotWatched,
+    /// Some files left the index since the user saw them. The others were changed.
+    #[error("{0} of these files are no longer in the archive, so nothing was saved for them.")]
+    FilesGone(usize),
     /// A tag without any visible character.
     #[error("A tag needs a name.")]
     EmptyTag,
-}
-
-impl Error {
-    /// True if a search was stopped through its interrupt handle.
-    pub fn is_interrupted(&self) -> bool {
-        matches!(self, Self::Database(error)
-            if error.sqlite_error_code() == Some(rusqlite::ErrorCode::OperationInterrupted))
-    }
 }

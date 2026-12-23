@@ -394,6 +394,9 @@ fn search_takes_words_literally_in_any_case_and_order() {
     for text in ["0%", "100%", "\"loud\"", "\"l"] {
         assert_eq!(s.find(text), ["100% \"loud\".wav"], "{text}");
     }
+    // Neither control characters nor endless input are an error.
+    assert_eq!(s.find("deep\0kick"), ["Deep Kick 01.wav"]);
+    assert_eq!(s.find(&"de ".repeat(5000)), ["Deep Kick 01.wav"]);
     for text in [
         "kick NOT deep",
         "\"",
@@ -481,6 +484,17 @@ fn tags_and_notes_are_searchable_until_removed() {
     s.write("b.wav", "longer");
     assert_eq!(s.scan(id).changed, 1);
     assert_eq!(s.find("blast sci"), ["b.wav"]);
+    s.library.add_tag(&both, "Übung").unwrap();
+    s.library.add_tag(&both, "übung").unwrap();
+    let tags = s.library.annotations(both[0]).unwrap().tags;
+    assert_eq!(tags, ["Sci Fi", "Übung"]);
+    let exercise = Query {
+        tag: Some("ÜBUNG".into()),
+        ..Query::default()
+    };
+    assert_eq!(s.names(&exercise).len(), 2);
+    s.library.remove_tag(&both, "ÜBUNG").unwrap();
+    assert!(s.names(&exercise).is_empty());
     s.library.remove_tag(&both, "Sci Fi").unwrap();
     s.library.set_note(both[1], "").unwrap();
     assert!(s.find("sci").is_empty() && s.find("blast").is_empty());
@@ -495,6 +509,142 @@ fn a_reader_sees_changes_but_cannot_write() {
     s.scan(id);
     assert_eq!(reader.search(&Query::default(), 9).unwrap().total, 1);
     assert!(reader.remove_folder(id).is_err());
+}
+
+#[test]
+fn a_parent_never_takes_over_what_its_scan_would_skip() {
+    let mut s = Setup::new();
+    s.write("target/CACHEDIR.TAG", "");
+    s.write("target/a.wav", "");
+    s.write("Energy/Energy.musiton", "");
+    s.write("Energy/autosave/Energy.musiton", "");
+    let mut apart = vec!["target", "Energy/autosave"];
+    #[cfg(unix)]
+    {
+        fs::create_dir(s.dir.path().join("elsewhere")).unwrap();
+        fs::write(s.dir.path().join("elsewhere/linked.wav"), "").unwrap();
+        std::os::unix::fs::symlink("../elsewhere", s.files().join("link")).unwrap();
+        apart.push("link");
+    }
+    let mut ids = Vec::new();
+    for path in &apart {
+        let id = s.library.add_folder(&s.files().join(path)).unwrap().id;
+        assert_eq!(s.scan(id).added, 1, "{path}");
+        ids.push(id);
+    }
+    let files = s.files();
+    let parent = s.library.add_folder(&files).unwrap();
+    assert!(parent.absorbed.is_empty());
+    s.scan(parent.id);
+    for id in ids {
+        assert_eq!(s.scan(id).found, 1);
+    }
+    assert_eq!(s.find("").len(), apart.len() + 1);
+}
+
+#[test]
+fn a_way_with_dots_is_the_same_folder() {
+    let mut s = Setup::new();
+    s.write("Drums/kick.wav", "");
+    s.watch();
+    let detour = s.files().join("Drums").join("..");
+    let result = s.library.add_folder(&detour);
+    assert!(matches!(result, Err(Error::AlreadyWatched { .. })));
+}
+
+#[test]
+fn annotating_a_deleted_file_is_an_error() {
+    let mut s = Setup::new();
+    let gone = s.write("gone.wav", "");
+    s.write("here.wav", "");
+    let id = s.watch();
+    s.scan(id);
+    let both = [s.id("gone"), s.id("here")];
+    fs::remove_file(gone).unwrap();
+    s.scan(id);
+    let is_gone = |result| assert!(matches!(result, Err(Error::FilesGone(1))));
+    is_gone(s.library.set_note(both[0], "text"));
+    is_gone(s.library.set_favorite(&both, true));
+    is_gone(s.library.add_tag(&both, "tag"));
+    // The other file got everything.
+    let here = s.library.annotations(both[1]).unwrap();
+    assert!(here.favorite && here.tags == ["tag"]);
+}
+
+#[test]
+fn new_rules_are_tried_again_on_files_that_could_not_be_read() {
+    let mut s = Setup::new();
+    s.write("a.json", r#"{"name": "Pad"}"#);
+    let id = s.watch();
+    s.scan(id);
+    let index = s.dir.path().join("data/index.db");
+    let version = |set: Option<i64>| -> i64 {
+        let db = rusqlite::Connection::open(&index).unwrap();
+        if let Some(version) = set {
+            db.execute("UPDATE folders SET detector_version = ?1", [version])
+                .unwrap();
+        }
+        db.query_row("SELECT detector_version FROM folders", [], |row| row.get(0))
+            .unwrap()
+    };
+    let current = version(None);
+    version(Some(0));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let file = s.files().join("a.json");
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+        // The administrator can read everything; then there is nothing to test.
+        if fs::read(&file).is_err() {
+            assert_eq!(s.scan(id).unreadable, 1);
+            assert_eq!(version(None), 0);
+            assert_eq!(s.find("pad"), ["a.json"]);
+        }
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    assert_eq!(s.scan(id).found, 1);
+    assert_eq!(version(None), current);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_new_spelling_keeps_the_annotations() {
+    let mut s = Setup::new();
+    let old = s.write("kick.wav", "");
+    let id = s.watch();
+    s.scan(id);
+    let kick = s.id("kick");
+    s.library.add_tag(&[kick], "deep").unwrap();
+    fs::rename(old, s.files().join("Kick.wav")).unwrap();
+    let report = s.scan(id);
+    assert_eq!((report.added, report.changed, report.removed), (0, 1, 0));
+    assert_eq!(s.find("deep"), ["Kick.wav"]);
+    assert_eq!(s.id("kick"), kick);
+}
+
+#[test]
+fn two_connections_write_at_the_same_time() {
+    let mut s = Setup::new();
+    for n in 0..1500 {
+        s.write(&format!("{n}.wav"), "");
+    }
+    s.write("mine.wav", "");
+    let id = s.watch();
+    s.scan(id);
+    let mine = s.id("mine");
+    for n in 0..1500 {
+        s.write(&format!("{n}.wav"), "changed");
+    }
+    let mut other = Library::open(&s.dir.path().join("data/index.db")).unwrap();
+    let writer = std::thread::spawn(move || {
+        for n in 0..100 {
+            other.add_tag(&[mine], &format!("tag {n}")).unwrap();
+        }
+    });
+    assert_eq!(s.scan(id).changed, 1500);
+    writer.join().unwrap();
+    assert_eq!(s.library.annotations(mine).unwrap().tags.len(), 100);
+    assert_eq!(s.find("mine tag 99"), ["mine.wav"]);
 }
 
 /// Run with `cargo test --release -p vault-core -- --ignored --nocapture`.

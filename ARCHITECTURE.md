@@ -37,7 +37,7 @@ vault-app ──► vault-preview (planned) ──► vault-core
 | `annotate.rs` | favourites, notes, tags |
 | `search.rs` | `Query` to SQL, results |
 
-**Paths.** `folders.root` is absolute, `assets.rel_path` is relative with `/`. A file is identified by both, so a moved drive needs one changed row. A folder inside a watched folder cannot be added; a folder around watched ones absorbs them, including all annotations.
+**Paths.** `folders.root` is absolute, `assets.rel_path` is relative with `/`. A file is identified by both, so a moved drive needs one changed row. A folder inside a watched folder cannot be added; a folder around watched ones absorbs them, including all annotations. Both only hold for folders the scan really enters (`library::reaches` and the scanner share `is_skipped_folder`). On Windows, spellings that differ in case are the same file.
 
 **Recognition**, first match wins:
 1. File types only one program writes: `.musiton`; `.umat`, `.uminst`, `.uprefab`, `.ucue`.
@@ -47,6 +47,6 @@ vault-app ──► vault-preview (planned) ──► vault-core
 
 When these rules change, `detect::VERSION` is raised; the next scan then reads unchanged files again.
 
-**Scan.** Size and time decide whether a file is read. The place is checked every time. Files are written in batches of 500, so other writers wait only briefly. Skipped: folders starting with a dot, `node_modules`, folders with a `CACHEDIR.TAG`, and `autosave` / `peaks` in a song folder. Links are not followed. Gone files are deleted from the index, or only hidden (`missing`) if annotated. Nothing is forgotten if the scan was cancelled, the folder is unreachable or suddenly empty, or a subfolder cannot be read.
+**Scan.** Size and time decide whether a file is read. The place is checked every time. Files are written in batches of 500, so other writers wait only briefly. Skipped: folders starting with a dot, `node_modules`, folders with a `CACHEDIR.TAG`, and `autosave` / `peaks` in a song folder. Links are not followed. Files that cannot be read now keep their entry and are tried again. Gone files are deleted from the index, or only hidden (`missing`) if annotated. Nothing is forgotten if the scan was cancelled, the folder is unreachable or suddenly empty, or a subfolder cannot be read.
 
 **Search.** All searchable text of a file is one lowercase column, indexed by FTS5 with trigrams, so parts of words are found. Words of one or two characters are too short for that index and use a table scan.

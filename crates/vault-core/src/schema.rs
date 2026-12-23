@@ -36,7 +36,8 @@ const MIGRATIONS: &[&str] = &["
     CREATE INDEX assets_by_date ON assets (modified_ms);
     CREATE TABLE tags (
         id INTEGER PRIMARY KEY,
-        name TEXT NOT NULL UNIQUE COLLATE NOCASE
+        key TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL
     );
     CREATE TABLE asset_tags (
         asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,

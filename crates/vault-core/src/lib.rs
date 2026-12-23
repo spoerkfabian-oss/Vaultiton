@@ -16,6 +16,5 @@ pub use annotate::Annotations;
 pub use error::Error;
 pub use library::{Added, Library};
 pub use model::{App, AssetId, Folder, FolderId, Kind};
-pub use rusqlite::InterruptHandle;
 pub use scan::ScanReport;
 pub use search::{Asset, Query, SearchPage, Sort};

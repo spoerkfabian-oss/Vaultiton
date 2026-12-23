@@ -20,6 +20,7 @@ The project's memory: owner decisions, technical decisions, open issues, short p
 
 - 2026-12-23: `.mid`, `.glb`, `.gltf`, `.png` and sounds belong to the program whose folder they are in, otherwise to "Other". The type alone does not prove anything.
 - 2026-12-23: Speed with 100,000 files on the owner's laptop: first scan 6 s, rescan 0.35 s, search at most 0.15 s. Measure again with `cargo test --release -p vault-core -- --ignored --nocapture`.
+- 2026-12-24: Tags that differ only in case are the same tag, umlauts included. Changing a file that has left the index is an error, never a silent success.
 
 ## Open issues
 - A renamed or moved file counts as a new one; its tags stay with the old, hidden entry.
