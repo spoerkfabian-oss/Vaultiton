@@ -6,6 +6,7 @@ The project's memory: owner decisions, technical decisions, open issues, short p
 - 2026-12-23: Rust, `eframe`/`egui`, SQLite. Crates `vault-core`, `vault-preview`, `vault-app`. Windows 10/11 first, Linux too.
 - 2026-12-23: Original files are never moved, renamed or changed. The UI never blocks.
 - 2026-12-23: Documentation and code in English, answers to the owner in German.
+- 2026-12-23: The program is called **Vaultiton**. Licence MIT OR Apache-2.0. The interface is in English.
 
 ## Facts about the suite (checked 2026-12-23)
 - `.musiton` songs are **RON**, not JSON. A song lives in `<name>/<name>.musiton` with `audio/`, `autosave/` … beside it.
@@ -17,8 +18,13 @@ The project's memory: owner decisions, technical decisions, open issues, short p
 - 2026-12-23: Rust 1.97.0, the version the rest of the suite uses.
 - 2026-12-23: `vault-preview` is created in phase 2 with its first real code, not as an empty crate now.
 
+- 2026-12-23: `.mid`, `.glb`, `.gltf`, `.png` and sounds belong to the program whose folder they are in, otherwise to "Other". The type alone does not prove anything.
+- 2026-12-23: Speed with 100,000 files on the owner's laptop: first scan 6 s, rescan 0.35 s, search at most 0.15 s. Measure again with `cargo test --release -p vault-core -- --ignored --nocapture`.
+
 ## Open issues
-None yet.
+- A renamed or moved file counts as a new one; its tags stay with the old, hidden entry.
+- Linked files and folders (symlinks) are not listed.
+- JSON details of OneDrive files that are not downloaded stay empty until the file changes.
 
 ## Phase log
 None yet.

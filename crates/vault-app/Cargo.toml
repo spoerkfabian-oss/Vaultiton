@@ -1,0 +1,25 @@
+[package]
+name = "vault-app"
+description = "Vaultiton: a fast, local archive for presets and assets."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "vaultiton"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+directories = "6"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+rfd = "0.17"
+time = { version = "0.3", features = ["local-offset", "macros", "formatting"] }
+vault-core = { path = "../vault-core" }
+
+[dev-dependencies]
+egui_kittest = { version = "0.38", features = ["snapshot", "wgpu"] }
+tempfile = "3"
+
+[lints]
+workspace = true

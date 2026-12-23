@@ -1,0 +1,18 @@
+[package]
+name = "vault-core"
+description = "Data model, scanner, index and search of Vaultiton. No UI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.40", features = ["bundled"] }
+serde_json = "1"
+thiserror = "2"
+walkdir = "2.5"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
