@@ -8,6 +8,7 @@ use vault_app::VaultApp;
 
 fn main() {
     if let Err(error) = run() {
+        eprintln!("Vaultiton cannot start: {error:#}");
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
             .set_title("Vaultiton cannot start")

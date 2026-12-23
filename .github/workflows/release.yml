@@ -95,9 +95,12 @@ jobs:
           sudo apt-get install -y ./target/packages/Vaultiton-linux-amd64.deb
           test "$(cat /opt/vaultiton/build.txt)" = "$VAULTITON_BUILD"
           code=0
-          timeout 10 xvfb-run -a vaultiton || code=$?
+          timeout 10 xvfb-run -a vaultiton 2> errors.txt || code=$?
+          cat errors.txt
           # Still running after 10 s (124) means that it started.
           test "$code" = 124
+          # An error message on the screen would also still be there.
+          ! grep -q "cannot start" errors.txt
       - name: The .rpm installs on Fedora
         run: |
           docker run --rm -v "$PWD/target/packages:/p:ro" fedora:latest sh -c \
@@ -143,7 +146,7 @@ jobs:
           if [ "${newest:-0}" -gt "$n" ]; then latest=false; fi
           gh release delete "build-$n" --yes --cleanup-tag 2>/dev/null || true
           gh release create "build-$n" dist/* --title "Vaultiton build $n" \
-            --notes "${notes:-Build $n}" --latest="$latest"
+            --notes "${notes:-Build $n}" --target "$GITHUB_SHA" --latest="$latest"
           # Keep the five newest builds.
           builds | tail -n +6 | while read -r old; do
             gh release delete "build-$old" --yes --cleanup-tag || echo "::warning::could not delete build-$old"
