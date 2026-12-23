@@ -2,11 +2,25 @@
 
 A fast, local archive for presets and assets: one window to find every file made with Ambiton, Soundify, Musiton and Ungine. Your files stay where they are and are never changed.
 
-**Status:** phase 1 of 4 in progress, see [ROADMAP.md](ROADMAP.md).
+**Status:** phase 1 of 4 is done: folders, scan, search and filters. Preview, tags by click, drag and drop, and installers follow, see [ROADMAP.md](ROADMAP.md).
+
+## Use
+
+1. Click **Add folder …** and choose a folder. Add as many as you like.
+2. Vaultiton lists the files. New and changed files are found at every start and with **Rescan**.
+3. Type into the search field. All words must appear, parts of words count: `kick deep` finds `Deep Kick 01.wav`. Ctrl+F jumps to the field.
+4. **Ambiton**, **Soundify**, **Musiton** and **Ungine** show one program's files; the menus beside them choose type and order.
+5. The **×** beside a folder removes it from the list. The files stay on the disk.
 
 ## Build
 
 Install [Rust](https://rustup.rs) (on Windows with the Visual Studio C++ build tools). The right version is fetched automatically.
+
+```bash
+cargo run --release -p vault-app
+```
+
+The index is `~/.local/share/vaultiton/index.db` on Linux and `%APPDATA%\Vaultiton\data\index.db` on Windows.
 
 All checks: `scripts/check.sh`.
 

@@ -50,3 +50,29 @@ When these rules change, `detect::VERSION` is raised; the next scan then reads u
 **Scan.** Size and time decide whether a file is read. The place is checked every time. Files are written in batches of 500, so other writers wait only briefly. Skipped: folders starting with a dot, `node_modules`, folders with a `CACHEDIR.TAG`, and `autosave` / `peaks` in a song folder. Links are not followed. Files that cannot be read now keep their entry and are tried again. Gone files are deleted from the index, or only hidden (`missing`) if annotated. Nothing is forgotten if the scan was cancelled, the folder is unreachable or suddenly empty, or a subfolder cannot be read.
 
 **Search.** All searchable text of a file is one lowercase column, indexed by FTS5 with trigrams, so parts of words are found. Words of one or two characters are too short for that index and use a table scan.
+
+## vault-app
+
+| File | Content |
+|---|---|
+| `main.rs` | opens the window, finds the data folder |
+| `app.rs` | `VaultApp`: the only place that carries out an `Action` |
+| `action.rs` | everything the user can do |
+| `state.rs` | what the window knows; changed by news from the threads |
+| `view.rs` | draws `State`, returns `Action`s |
+| `workers.rs` | the threads and their messages |
+
+```
+view ──Action──► VaultApp ──Command──► library thread ──Job──► scan thread
+  ▲                 │ ──Query──► search thread                     │
+  └──── State ◄──── Event ◄────────────(all threads)───────────────┘
+```
+
+- **Library thread:** opens the index, changes folders, queues and cancels scans.
+- **Scan thread:** one scan after the other, on its own connection. Every start of the program scans all folders.
+- **Search thread:** read-only connection. If several searches wait, it answers only the newest. Answers carry a number; the window ignores outdated ones.
+- **Folder dialog:** a thread of its own while it is open.
+
+The list holds at most 10,000 files (`LIST_LIMIT`) and draws only the visible rows.
+
+**Remote control.** `examples/remote.rs` puts the same `VaultApp` into `egui_kittest`, which needs no screen, and follows steps from the command line. How to use it: `scripts/README.md`.

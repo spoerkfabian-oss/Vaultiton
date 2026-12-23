@@ -2,7 +2,7 @@
 
 | Phase | Content | Status |
 |---|---|---|
-| 1 | Foundation, scanner, database | in progress |
+| 1 | Foundation, scanner, database | done |
 | 2 | Fast preview and tags | planned |
 | 3 | Integration into the suite | planned |
 | 4 | Packaging and self-update | planned |
@@ -11,14 +11,14 @@ A phase is done when every box is ticked, `scripts/check.sh` is green and `NOTES
 
 ## Phase 1 – Foundation, scanner, database
 - [x] Repository, pinned toolchain, rules, docs, agents, CI
-- [ ] Add and remove any number of folders; the list survives a restart
-- [ ] Background scan with progress and Cancel; the window stays responsive
-- [ ] App (Ambiton, Soundify, Musiton, Ungine, Other) and file type are recognised automatically
-- [ ] SQLite index with migrations; tags, favourites and notes stored (UI for them in phase 2)
-- [ ] Full-text search over name, folder, tags, notes and JSON metadata, with filters for app, type, favourite and tag
-- [ ] List, search field, buttons All / Ambiton / Soundify / Musiton / Ungine, type filter
-- [ ] Remote control: run without a screen, click, type, take screenshots
-- [ ] Unit tests on temporary folders, including a proof that scanned files are never changed
+- [x] Add and remove any number of folders; the list survives a restart
+- [x] Background scan with progress and Cancel; the window stays responsive
+- [x] App (Ambiton, Soundify, Musiton, Ungine, Other) and file type are recognised automatically
+- [x] SQLite index with migrations; tags, favourites and notes stored (UI for them in phase 2)
+- [x] Full-text search over name, folder, tags, notes and JSON metadata, with filters for app, type, favourite and tag
+- [x] List, search field, buttons All / Ambiton / Soundify / Musiton / Ungine, type filter
+- [x] Remote control: run without a screen, click, type, take screenshots
+- [x] Unit tests on temporary folders, including a proof that scanned files are never changed
 
 ## Phase 2 – Fast preview and tags
 - [ ] Space plays the selected sound; volume; small waveform (cached)

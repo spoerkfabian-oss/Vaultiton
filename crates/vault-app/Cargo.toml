@@ -11,10 +11,10 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 directories = "6"
-eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow", "system_fonts", "wayland", "x11"] }
 rfd = "0.17"
-time = { version = "0.3", features = ["local-offset", "macros", "formatting"] }
 vault-core = { path = "../vault-core" }
 
 [dev-dependencies]

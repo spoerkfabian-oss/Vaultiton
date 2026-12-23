@@ -21,6 +21,8 @@ The project's memory: owner decisions, technical decisions, open issues, short p
 - 2026-12-23: `.mid`, `.glb`, `.gltf`, `.png` and sounds belong to the program whose folder they are in, otherwise to "Other". The type alone does not prove anything.
 - 2026-12-23: Speed with 100,000 files on the owner's laptop: first scan 6 s, rescan 0.35 s, search at most 0.15 s. Measure again with `cargo test --release -p vault-core -- --ignored --nocapture`.
 - 2026-12-24: Tags that differ only in case are the same tag, umlauts included. Changing a file that has left the index is an error, never a silent success.
+- 2026-12-24: The program scans all folders at every start. The list ends at 10,000 files; the search narrows it down.
+- 2026-12-24: `eframe` uses the fonts of the system, so names in any script are readable.
 
 ## Open issues
 - A renamed or moved file counts as a new one; its tags stay with the old, hidden entry.
@@ -28,4 +30,4 @@ The project's memory: owner decisions, technical decisions, open issues, short p
 - JSON details of OneDrive files that are not downloaded stay empty until the file changes.
 
 ## Phase log
-None yet.
+- **Phase 1 (2026-12-24):** index with folders, scanner, recognition, annotations and full-text search; window with folder list, search, filters, scan progress and Cancel; remote control with screenshots. Not yet tried on Windows: there is no Windows machine here and no remote repository whose CI could run it.
