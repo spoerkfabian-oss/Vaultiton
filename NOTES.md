@@ -26,6 +26,7 @@ The project's memory: owner decisions, technical decisions, open issues, short p
 - 2026-12-24: Packaging (first half of phase 4) comes before phase 2, because the owner wants Vaultiton public and in the Creative Hub now. The hub updates Vaultiton; its own updater follows in phase 4.
 - 2026-12-24: Contract with the Creative Hub (its `catalog.rs`): release tags `build-<n>`; the five file names in `release.yml`; program `vaultiton(.exe)`; folders `%LOCALAPPDATA%\Vaultiton` and `/opt/vaultiton`; Linux package `vaultiton` with version `0.1.0.<n>`; `build.txt` with the build number beside the program.
 - 2026-12-24: The Windows setup is made by `cargo-packager` (NSIS), like Ambiton's and Musiton's, not by Inno Setup as the guide says: the hub knows how to run it without questions.
+- 2026-12-24: Ambiton saves presets as `.ambiton` since its build 18 (JSON as before); older ones end in `.json`.
 
 ## Open issues
 - A renamed or moved file counts as a new one; its tags stay with the old, hidden entry.

@@ -40,7 +40,7 @@ vault-app ──► vault-preview (planned) ──► vault-core
 **Paths.** `folders.root` is absolute, `assets.rel_path` is relative with `/`. A file is identified by both, so a moved drive needs one changed row. A folder inside a watched folder cannot be added; a folder around watched ones absorbs them, including all annotations. Both only hold for folders the scan really enters (`library::reaches` and the scanner share `is_skipped_folder`). On Windows, spellings that differ in case are the same file.
 
 **Recognition**, first match wins:
-1. File types only one program writes: `.musiton`; `.umat`, `.uminst`, `.uprefab`, `.ucue`.
+1. File types only one program writes: `.musiton`; `.ambiton`; `.umat`, `.uminst`, `.uprefab`, `.ucue`.
 2. The `format` field of a JSON file (`ambiton-…`, `soundify-…`).
 3. The place, from the file's folder upwards: a `*.ungineproj` file, a song folder (`X/X.musiton`), or a program's name as a word in the folder name.
 4. Otherwise `Other`.
