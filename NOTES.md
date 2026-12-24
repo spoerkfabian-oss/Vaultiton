@@ -34,4 +34,5 @@ The project's memory: owner decisions, technical decisions, open issues, short p
 - JSON details of OneDrive files that are not downloaded stay empty until the file changes.
 
 ## Phase log
-- **Phase 1 (2026-12-24):** index with folders, scanner, recognition, annotations and full-text search; window with folder list, search, filters, scan progress and Cancel; remote control with screenshots. Not yet tried on Windows: there is no Windows machine here and no remote repository whose CI could run it.
+- **Phase 1 (2026-12-24):** index with folders, scanner, recognition, annotations and full-text search; window with folder list, search, filters, scan progress and Cancel; remote control with screenshots. All tests pass on Windows in CI; nobody has clicked through the window there yet.
+- **Phase 4, first half (2026-12-24):** first public release `build-2` with all five files, installed once by CI on Windows, Ubuntu and Fedora. Vaultiton is in the catalogue of the Creative Hub.
