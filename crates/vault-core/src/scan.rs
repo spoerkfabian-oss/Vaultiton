@@ -311,7 +311,9 @@ fn examine(
 ) -> std::io::Result<Option<Found>> {
     let size = i64::try_from(metadata.len()).unwrap_or(i64::MAX);
     let modified_ms = modified_ms(metadata);
-    let same = before.filter(|b| !rules_changed && b.size == size && b.modified_ms == modified_ms);
+    // A file in the cloud cannot be read again, so it keeps its details.
+    let keep = !rules_changed || is_in_the_cloud(metadata);
+    let same = before.filter(|b| keep && b.size == size && b.modified_ms == modified_ms);
     let content = match same {
         Some(_) => None,
         None if detect::has_content(kind) && !is_in_the_cloud(metadata) => {
