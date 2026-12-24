@@ -519,12 +519,13 @@ fn a_parent_never_takes_over_what_its_scan_would_skip() {
     s.write("Energy/Energy.musiton", "");
     s.write("Energy/autosave/Energy.musiton", "");
     let mut apart = vec!["target", "Energy/autosave"];
+    // Making a link on Windows needs special rights.
+    apart.extend(cfg!(unix).then_some("link"));
     #[cfg(unix)]
     {
         fs::create_dir(s.dir.path().join("elsewhere")).unwrap();
         fs::write(s.dir.path().join("elsewhere/linked.wav"), "").unwrap();
         std::os::unix::fs::symlink("../elsewhere", s.files().join("link")).unwrap();
-        apart.push("link");
     }
     let mut ids = Vec::new();
     for path in &apart {
