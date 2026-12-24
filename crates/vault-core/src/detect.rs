@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Raise this when the rules here change. Unchanged files are then read again.
-pub(crate) const VERSION: i64 = 1;
+pub(crate) const VERSION: i64 = 2;
 
 /// Larger JSON files are listed, but not read.
 const MAX_JSON: u64 = 4 * 1024 * 1024;
@@ -30,6 +30,7 @@ pub(crate) fn kind_of(name: &str) -> Option<Kind> {
         "wav" | "flac" | "ogg" | "mp3" => Kind::Audio,
         "mid" | "midi" => Kind::Midi,
         "musiton" => Kind::Song,
+        "ambiton" => Kind::Preset,
         "json" => Kind::Data,
         "umat" => Kind::Material,
         "uminst" => Kind::MaterialInstance,
@@ -44,7 +45,10 @@ pub(crate) fn kind_of(name: &str) -> Option<Kind> {
 /// True for kinds whose file is JSON with details worth reading.
 pub(crate) fn has_content(kind: Kind) -> bool {
     use Kind::*;
-    matches!(kind, Data | Material | MaterialInstance | Prefab | SoundCue)
+    matches!(
+        kind,
+        Preset | Data | Material | MaterialInstance | Prefab | SoundCue
+    )
 }
 
 /// Combines the evidence: file types only one program writes, then what the file
@@ -52,6 +56,8 @@ pub(crate) fn has_content(kind: Kind) -> bool {
 pub(crate) fn classify(kind: Kind, format: &str, location: App) -> (App, Kind) {
     match kind {
         Kind::Song => (App::Musiton, kind),
+        // Of the kinds `kind_of` gives, only `.ambiton` is a preset by its name.
+        Kind::Preset => (App::Ambiton, kind),
         Kind::Material | Kind::MaterialInstance | Kind::Prefab | Kind::SoundCue => {
             (App::Ungine, kind)
         }
@@ -163,6 +169,8 @@ mod tests {
     fn extensions_are_recognised_in_any_case() {
         assert_eq!(kind_of("Kick.WAV"), Some(Kind::Audio));
         assert_eq!(kind_of("a.b.ucue"), Some(Kind::SoundCue));
+        assert_eq!(kind_of("Rain.ambiton"), Some(Kind::Preset));
+        assert!(has_content(Kind::Preset));
         for name in ["notes.txt", "wav", ".wav", "kick.wav.part", ""] {
             assert_eq!(kind_of(name), None, "{name}");
         }
@@ -175,6 +183,7 @@ mod tests {
             // Only one program writes these, wherever they are.
             (Kind::Song, "", Ungine, (Musiton, Kind::Song)),
             (Kind::Material, "", Musiton, (Ungine, Kind::Material)),
+            (Kind::Preset, "", Ungine, (Ambiton, Kind::Preset)),
             // The file's own word beats its place.
             (
                 Kind::Data,
